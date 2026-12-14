@@ -1,0 +1,14 @@
+{
+  "name": "meteor-benchmarks",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated vitest environment for Meteor performance benchmarks (CodSpeed)",
+  "type": "module",
+  "scripts": {
+    "bench": "vitest bench --run"
+  },
+  "devDependencies": {
+    "@codspeed/vitest-plugin": "^6.1.1",
+    "vitest": "^5.1.2"
+  }
+}
