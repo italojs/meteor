@@ -13,10 +13,17 @@ const moved = docs.slice();
 moved.unshift(moved.pop());
 const scoresOnly = { projectionFn: LocalCollection._compileProjection({ score: 1 }) };
 
+// Many short moves stress the cost of finding a nearby insertion point.
+// Keep the records small so projection work does not hide that cost.
+const pairs = Array.from({ length: 5000 }, (_, i) => ({
+  _id: "doc-" + i, score: i, group: "A",
+}));
+const swapped = pairs.map((_, i) => pairs[i % 2 === 0 ? i + 1 : i - 1]);
+
 // Replay the actual edits once outside timing. Counting callbacks alone
 // cannot detect a move to the wrong position or a change to the wrong field.
-function verifyDiff(next, options, changes, moves) {
-  const replay = docs.slice();
+function verifyDiff(previous, next, options, changes, moves) {
+  const replay = previous.slice();
   const indexOf = id => {
     const index = replay.findIndex(doc => doc._id === id);
     assert.notEqual(index, -1);
@@ -24,7 +31,7 @@ function verifyDiff(next, options, changes, moves) {
   };
   let changedCount = 0;
   let movedCount = 0;
-  DiffSequence.diffQueryOrderedChanges(docs, next, {
+  DiffSequence.diffQueryOrderedChanges(previous, next, {
     addedBefore() { assert.fail("Unexpected insertion"); },
     removed() { assert.fail("Unexpected removal"); },
     changed(id, fields) {
@@ -52,18 +59,20 @@ test("Ordered diffs", async ({ bench }) => {
     ["rotate by half", rotated, 0, 250],
     ["five score updates with score projection", changed, 5, 0, scoresOnly],
     ["rotate by half with score projection", rotated, 0, 250, scoresOnly],
+    ["swap adjacent pairs", swapped, 0, 2500, undefined, pairs],
+    ["swap adjacent pairs with score projection", swapped, 0, 2500, scoresOnly, pairs],
   ];
-  for (const [name, next, changes, moves, options] of cases) {
-    verifyDiff(next, options, changes, moves);
+  for (const [name, next, changes, moves, options, previous = docs] of cases) {
+    verifyDiff(previous, next, options, changes, moves);
 
     let events;
     const observer = {
       changed() { events++; },
       movedBefore() { events++; },
     };
-    await bench(`${name} in 500 docs`, () => {
+    await bench(`${name} in ${previous.length} docs`, () => {
       events = 0;
-      DiffSequence.diffQueryOrderedChanges(docs, next, observer, options);
+      DiffSequence.diffQueryOrderedChanges(previous, next, observer, options);
     }).run();
     assert.equal(events, changes + moves);
   }
