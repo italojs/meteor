@@ -19,7 +19,7 @@ Run workflow**. With the CodSpeed CLI installed locally, run
 
 ## What one sample measures
 
-There are 60 workloads in eight files. Vitest reports *test groups*. CodSpeed
+There are 62 workloads in eight files. Vitest reports *test groups*. CodSpeed
 reports each named operation inside those groups.
 
 | File | Cases | Work per sample |
@@ -28,7 +28,7 @@ reports each named operation inside those groups.
 | `ejson.bench.js` | 5 | Serialize, parse, clone or compare a batch of 100 documents with special types |
 | `diff-sequence.bench.js` | 3 | Mixed ordered/unordered diffs and changed fields |
 | `query-shapes.bench.js` | 15 | Five precompiled scans of 1,000 docs, nine fixed-selectivity operations and one 250-doc multikey sort |
-| `ordered-diffs.bench.js` | 7 | One diff of 500 documents with shared or copied records, five edits, one move or a half rotation. Two cases use a score-only projection |
+| `ordered-diffs.bench.js` | 9 | Seven diffs of 500 documents and two diffs of 5,000 small documents with adjacent pairs swapped, with and without score projection |
 | `serialization.bench.js` | 10 | Base64 encode/decode at 256 B and 64 KiB, binary clone/compare at 64 KiB and plain JSON batches of 100 docs |
 | `ddp.bench.js` | 4 | Encode or parse 100 added/changed messages with dates and field clearing. Excludes transport |
 | `check.bench.js` | 4 | Validate 100 nested inputs or fail on the first/last invalid ZIP code |
