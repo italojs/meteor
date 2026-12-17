@@ -1,61 +1,76 @@
-# Benchmarks
+# Meteor data-layer benchmarks
 
-Performance benchmarks for Meteor's data-layer packages, measured with [CodSpeed](https://codspeed.io) on every pull request.
-
-| File | Package | What it measures |
-|------|---------|------------------|
-| `minimongo.bench.js` | `minimongo` | Selector compile and matching, sorting, modifiers, `LocalCollection` insert/find/update and `observeChanges` |
-| `ejson.bench.js` | `ejson` | `stringify`, `parse`, `clone` and `equals` on publication-like payloads |
-| `diff-sequence.bench.js` | `diff-sequence` | Ordered and unordered result diffs used by observers |
-
-The benchmarks load the package sources from `packages/` directly in Node, through [vitest](https://vitest.dev) and `@codspeed/vitest-plugin`. `setup/globals.js` sets up the globals that Meteor's build system normally provides (`Meteor`, `EJSON`, `LocalCollection`, ...), and `vitest.config.js` maps `meteor/<package>` imports to the package sources. If a benchmarked package starts to use a new `Meteor.*` helper or a new package global, add it there.
-
-Like `tools/unit-tests`, this folder has its own `package.json`, so its dependencies never end up in the dev bundle.
-
-All commands below run from the repo root:
+Run the suite from the repository root with Node 22.23.2 (tested locally) or
+a current Node 26 release. The [workflow](../../.github/workflows/codspeed.yml)
+runs on Node 22.x. Dependencies are isolated from the Meteor dev bundle.
 
 ```sh
-# Install dependencies (first time)
 npm run install:bench
-
-# Run all benchmarks (plain vitest timings locally)
-npm run bench
-
-# Run one file
-npm run bench -- minimongo
-
-# Measure with CodSpeed, as CI does
-codspeed run -m simulation -- npm run bench
+npm run bench -- --reporter=verbose
+npm run bench -- query-shapes -t 'Membership' --reporter=verbose
+npm run bench -- --project native
 ```
 
-CI runs them in `.github/workflows/codspeed.yml`.
+For a [CodSpeed](https://codspeed.io/docs/benchmarks/nodejs/vitest) simulation,
+use an eligible PR, a push to `devel`, or **Actions → CodSpeed Benchmarks →
+Run workflow**. With the CodSpeed CLI installed locally, run
+`codspeed run -m simulation -- npm run bench`.
 
-## Isolating costs
+## What one sample measures
 
-The original 20 cases cover common operations. Another 25 use the same seeded
-data generator to separate costs that can overlap in a full query or message.
+There are 60 workloads in eight files. Vitest reports *test groups*. CodSpeed
+reports each named operation inside those groups.
 
-| File | Cases | Workloads |
-|------|------:|-----------|
-| `query-shapes.bench.js` | 6 | Dotted fields, implicit and explicit array lookups, 4 vs 100 IDs in `$in`, and a compound multikey sort |
-| `ordered-diffs.bench.js` | 5 | Shared references, independent copies, five changes, a single move and a half rotation |
-| `serialization.bench.js` | 8 | Plain JSON data, binary clone and comparison, and Base64 encoding and decoding at two sizes |
-| `ddp.bench.js` | 4 | DDP `added` and `changed` wire messages, including cleared fields and dates |
-| `check.bench.js` | 2 | Successful validation of nested inputs and a late failure in `Match.test` |
+| File | Cases | Work per sample |
+| --- | ---: | --- |
+| `minimongo.bench.js` | 12 | Existing selectors, sort, modifiers, collection operations and observer updates |
+| `ejson.bench.js` | 5 | Serialize, parse, clone or compare a batch of 100 documents with special types |
+| `diff-sequence.bench.js` | 3 | Mixed ordered/unordered diffs and changed fields |
+| `query-shapes.bench.js` | 15 | Five precompiled scans of 1,000 docs, nine fixed-selectivity operations and one 250-doc multikey sort |
+| `ordered-diffs.bench.js` | 7 | One diff of 500 documents with shared or copied records, five edits, one move or a half rotation. Two cases use a score-only projection |
+| `serialization.bench.js` | 10 | Base64 encode/decode at 256 B and 64 KiB, binary clone/compare at 64 KiB and plain JSON batches of 100 docs |
+| `ddp.bench.js` | 4 | Encode or parse 100 added/changed messages with dates and field clearing. Excludes transport |
+| `check.bench.js` | 4 | Validate 100 nested inputs or fail on the first/last invalid ZIP code |
 
-Run a focused group with `npm run bench -- ordered-diffs --reporter=verbose`.
-For local timings across files, use
-`npm run bench -- --reporter=verbose --no-file-parallelism`. These timings
-include Vitest module access overhead. Confirm promising changes on the target
-Node version and compare the same benchmark IDs in CodSpeed.
+## How to read the results
 
-Keep fixture creation, selector compilation (for scans), and correctness
-checks outside the measured callbacks. DDP measures serialization only.
-The ordered cases use the default projection and count changes and moves
-before timing. A rotation exercises a long search through previous positions
-without changing the documents.
+- **Membership.** The two `_id` scans have 4 and 100 hits. To isolate list
+  length, use the separate `ownerId` series. It returns the same 100 of 1,000
+  documents for 4, 16 and 100 equal-length strings. Four real owners are
+  spaced across each list. Measure selector construction, a precompiled scan,
+  and a full `find().fetch()` separately. The full query includes compilation
+  and result copying. Collection population is outside the measurement.
+- **Sorting and diffs.** The multikey sort starts from a fresh unsorted copy
+  prepared in `beforeEach`. Compare each default diff with its corresponding
+  projected case to see how much projection matters. Replaying edits and
+  checking the resulting order happen outside timing. The timed observer
+  only counts callbacks.
+- **Early exits.** Compare equal binary copies with mismatches at either end.
+  Compare validation failures using `Match.test` for both positions. A
+  failure in the first element does less work than one in the last.
+- **Scope.** These are CPU workloads on seeded data in a minimal Meteor
+  environment. They do not include network, database or UI latency. Compare
+  the same identifier, runner, workload and Node version across commits.
+  Local Vitest times and CodSpeed simulation times use different scales.
+  A new benchmark needs a run on the base branch before a PR can show a
+  speedup. Confirm a promising result with the full operation and package
+  tests before changing production code.
 
-The first run of a new case establishes a measurement. Once a case runs
-on the base branch, compare implementation changes in a separate PR.
-To repeat a run on an existing branch, use **Actions → CodSpeed Benchmarks
-→ Run workflow** and select the branch.
+## Keeping measurements comparable
+
+The `historical` project retains the original 20 workloads and Vite loader.
+Vitest may warn about [module access overhead](https://vitest.dev/guide/benchmarking#module-runner-overhead)
+in those files. Changing that loader would change the baseline.
+
+The `native` project automatically includes other `*.bench.js` files. It uses
+native Node ESM and a scoped resolver in `setup/native.js` for Meteor aliases
+and extensionless imports. Both projects load `setup/globals.js` and register
+the CodSpeed provider. The source under `packages/` is used directly.
+
+For new cases, use a fixed seed and name the batch size. Build inputs and
+independent expectations before timing. Use `measure` for synchronous
+functions whose final result can be checked afterwards. For mutable inputs,
+reset them in a per-iteration hook. Keep validation outside the timed
+callback. Examples include checking Base64 against Node's Buffer, replaying
+ordered edits, and constructing DDP wire inputs independently of the encoder.
+Use a new name when the unit of work or the input distribution changes.
