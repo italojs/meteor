@@ -29,3 +29,33 @@ codspeed run -m simulation -- npm run bench
 ```
 
 CI runs them in `.github/workflows/codspeed.yml`.
+
+## Isolating costs
+
+The original 20 cases cover common operations. Another 25 use the same seeded
+data generator to separate costs that can overlap in a full query or message.
+
+| File | Cases | Workloads |
+|------|------:|-----------|
+| `query-shapes.bench.js` | 6 | Dotted fields, implicit and explicit array lookups, 4 vs 100 IDs in `$in`, and a compound multikey sort |
+| `ordered-diffs.bench.js` | 5 | Shared references, independent copies, five changes, a single move and a half rotation |
+| `serialization.bench.js` | 8 | Plain JSON data, binary clone and comparison, and Base64 encoding and decoding at two sizes |
+| `ddp.bench.js` | 4 | DDP `added` and `changed` wire messages, including cleared fields and dates |
+| `check.bench.js` | 2 | Successful validation of nested inputs and a late failure in `Match.test` |
+
+Run a focused group with `npm run bench -- ordered-diffs --reporter=verbose`.
+For local timings across files, use
+`npm run bench -- --reporter=verbose --no-file-parallelism`. These timings
+include Vitest module access overhead. Confirm promising changes on the target
+Node version and compare the same benchmark IDs in CodSpeed.
+
+Keep fixture creation, selector compilation (for scans), and correctness
+checks outside the measured callbacks. DDP measures serialization only.
+The ordered cases use the default projection and count changes and moves
+before timing. A rotation exercises a long search through previous positions
+without changing the documents.
+
+The first run of a new case establishes a measurement. Once a case runs
+on the base branch, compare implementation changes in a separate PR.
+To repeat a run on an existing branch, use **Actions → CodSpeed Benchmarks
+→ Run workflow** and select the branch.
