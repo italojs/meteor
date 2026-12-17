@@ -8,7 +8,8 @@ runs on Node 22.x. Dependencies are isolated from the Meteor dev bundle.
 npm run install:bench
 npm run bench -- --reporter=verbose
 npm run bench -- query-shapes -t 'Membership' --reporter=verbose
-npm run bench -- --project native
+# Vitest appends " (bench)" to the project name.
+npm run bench -- --project 'native*'
 ```
 
 For a [CodSpeed](https://codspeed.io/docs/benchmarks/nodejs/vitest) simulation,
